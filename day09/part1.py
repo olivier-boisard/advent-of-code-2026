@@ -1,0 +1,105 @@
+import os
+from dataclasses import dataclass
+from itertools import product
+from typing import Tuple, List
+
+import numpy as np
+
+
+@dataclass
+class Connection:
+    direction: str
+    vector: Tuple[int, int]
+    neighbor_traces: List[str]
+
+
+def _solve(puzzle_input: np.ndarray[str]) -> int:
+    matrix = puzzle_input.copy()
+    matrix = _fill_in_matrix(matrix)
+    return _compute_cost(matrix)
+
+
+def _compute_cost(matrix: np.ndarray[str]) -> int:
+    cost = 0
+    for i, j in product(range(matrix.shape[0]), range(matrix.shape[1])):
+        traces_to_costs = {
+            "|": 2,
+            "-": 3,
+            "F": 5,
+            "7": 7,
+            "L": 11,
+            "J": 13
+        }
+        factor = 1 + i + j * 1000
+        cost += factor * traces_to_costs.get(matrix[i, j], 0)
+    return cost
+
+
+def _fill_in_matrix(matrix: np.ndarray) -> np.ndarray:
+    matrix = matrix.copy()
+    stop = False
+    connections = [
+        Connection(direction="up", vector=(-1, 0), neighbor_traces=["|", "F", "7"]),
+        Connection(direction="right", vector=(0, 1), neighbor_traces=["-", "7", "J"]),
+        Connection(direction="down", vector=(1, 0), neighbor_traces=["|", "L", "J"]),
+        Connection(direction="left", vector=(0, -1), neighbor_traces=["-", "F", "L"]),
+    ]
+    while not stop:
+        n_damaged_traces = np.sum(matrix == '.')
+        for i, j in zip(*np.where(matrix == '.')):
+            joints = []
+            for connection in connections:
+                iv = i + connection.vector[0]
+                jv = j + connection.vector[1]
+                if 0 <= iv < matrix.shape[0] and 0 <= jv < matrix.shape[1]:
+                    m_iv_jv = matrix[iv, jv]
+                    if m_iv_jv in connection.neighbor_traces or m_iv_jv == '.':
+                        joints.append(connection.direction)
+
+            if len(joints) > 2:
+                joints = []
+                for connection in connections:
+                    iv = i + connection.vector[0]
+                    jv = j + connection.vector[1]
+                    if 0 <= iv < matrix.shape[0] and 0 <= jv < matrix.shape[1]:
+                        m_iv_jv = matrix[iv, jv]
+                        if m_iv_jv in connection.neighbor_traces:
+                            joints.append(connection.direction)
+            trace = {
+                "right_up": "L",
+                "down_up": "|",
+                "left_up": "J",
+                "down_right": "F",
+                "left_right": "-",
+                "down_left": "7"
+            }.get('_'.join(sorted(joints)), ".")
+            matrix[i, j] = trace
+
+        stop = n_damaged_traces == np.sum(matrix == '.')
+    return matrix
+
+
+def _main():
+    dirname = os.path.dirname(__file__)
+
+    example_file_to_expected_values = {
+        "example_1.txt": 290521,
+        "example_2.txt": 50104,
+        "example_3.txt": 1853455
+    }
+
+    for filename, v in example_file_to_expected_values.items():
+        with open(os.path.join(dirname, filename)) as f:
+            # noinspection PyTypeChecker
+            example: np.ndarray[str] = np.array([list(l.strip()) for l in f.readlines()])
+        print(v)
+        assert _solve(example) == v
+
+    with open(os.path.join(dirname, "puzzle_input.txt")) as f:
+        # noinspection PyTypeChecker
+        puzzle_input: np.ndarray[str] = np.array([list(l.strip()) for l in f.readlines()])
+    print(_solve(puzzle_input))
+
+
+if __name__ == '__main__':
+    _main()
