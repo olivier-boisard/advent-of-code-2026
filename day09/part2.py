@@ -1,8 +1,7 @@
-import copy
 import os
 from dataclasses import dataclass
 from itertools import product
-from typing import Tuple, List, Set
+from typing import Tuple, List
 
 import numpy as np
 
@@ -14,169 +13,67 @@ class Connection:
     neighbor_traces: List[str]
 
 
-@dataclass
-class Step:
-    start_node: Tuple[int, int]
-    target_node: Tuple[int, int]
-    step_type: str
-    step: int
+def _retrieve_candidates(matrix: np.ndarray[str], current_step: int = 0) -> List[Tuple[int, int, str, int]]:
+    # noinspection PyTupleAssignmentBalance
+    i, j = next(zip(*np.where(matrix == '.')))
 
-    @property
-    def translation(self) -> Tuple[int, int]:
-        return (
-            self.target_node[0] - self.start_node[0],
-            self.target_node[1] - self.start_node[1]
-        )
+    candidates = {"|", "-", "F", "7", "L", "J"}
 
+    traces_with_down_connectors = {"F", "7", "|"}
+    traces_with_up_connectors = {"J", "L", "|"}
+    traces_with_right_connectors = {"F", "L", "-"}
+    traces_with_left_connectors = {"J", "7", "-"}
 
-def _retrieve_candidates(matrix: np.ndarray[str]) -> List[List[Set[str]]]:
-    candidates = [[set() for _ in range(matrix.shape[0])] for _ in range(matrix.shape[1])]
-    traces = {"|", "-", "F", "7", "L", "J"}
-    for i, j in product(range(matrix.shape[0]), range(matrix.shape[1])):
-        v = matrix[i, j]
-        if v == '.':
-            candidates[i][j] = traces.copy()
-        elif v in traces:
-            candidates[i][j] = {v}
-    matrix = matrix.copy()
+    if i == 0:
+        candidates.difference_update(traces_with_up_connectors)
+    elif i == matrix.shape[0] - 1:
+        candidates.difference_update(traces_with_down_connectors)
 
-    stop = False
-    while not stop:
-        previous_candidates = copy.deepcopy(candidates)
-        for i, j in zip(*np.where(matrix == '.')):
-            cell_candidates = candidates[i][j]
-            traces_with_down_connectors = {"F", "7", "|"}
-            traces_with_up_connectors = {"J", "L", "|"}
-            traces_with_right_connectors = {"F", "L", "-"}
-            traces_with_left_connectors = {"J", "7", "-"}
+    if j == 0:
+        candidates.difference_update(traces_with_left_connectors)
+    elif j == matrix.shape[1] - 1:
+        candidates.difference_update(traces_with_right_connectors)
 
-            if i == 0:
-                cell_candidates.difference_update(traces_with_up_connectors)
-            elif i == matrix.shape[0] - 1:
-                cell_candidates.difference_update(traces_with_down_connectors)
+    if i > 0:
+        neighbor = matrix[i - 1, j]
+        if neighbor != '.':
+            if neighbor in traces_with_down_connectors:
+                candidates.intersection_update(traces_with_up_connectors)
+            else:
+                candidates.difference_update(traces_with_up_connectors)
 
-            if j == 0:
-                cell_candidates.difference_update(traces_with_left_connectors)
-            elif j == matrix.shape[1] - 1:
-                cell_candidates.difference_update(traces_with_right_connectors)
+    if i < matrix.shape[0] - 1:
+        neighbor = matrix[i + 1, j]
+        if neighbor != '.':
+            if neighbor in traces_with_up_connectors:
+                candidates.intersection_update(traces_with_down_connectors)
+            else:
+                candidates.difference_update(traces_with_down_connectors)
 
-            if i > 0:
-                neighbor = candidates[i - 1][j]
-                if len(neighbor) == 0:
-                    cell_candidates.difference_update(traces_with_up_connectors)
-                elif neighbor.isdisjoint(traces_with_down_connectors):
-                    cell_candidates.difference_update(traces_with_up_connectors)
-                elif neighbor.issubset(traces_with_down_connectors):
-                    cell_candidates.intersection_update(traces_with_up_connectors)
+    if j > 0:
+        neighbor = matrix[i, j - 1]
+        if neighbor != '.':
+            if neighbor in traces_with_right_connectors:
+                candidates.intersection_update(traces_with_left_connectors)
+            else:
+                candidates.difference_update(traces_with_left_connectors)
 
-            if i < matrix.shape[0] - 1:
-                neighbor = candidates[i + 1][j]
-                if len(neighbor) == 0:
-                    cell_candidates.difference_update(traces_with_down_connectors)
-                elif neighbor.isdisjoint(traces_with_up_connectors):
-                    cell_candidates.difference_update(traces_with_down_connectors)
-                elif neighbor.issubset(traces_with_up_connectors):
-                    cell_candidates.intersection_update(traces_with_down_connectors)
+    if j < matrix.shape[1] - 1:
+        neighbor = matrix[i, j + 1]
+        if neighbor != '.':
+            if neighbor in traces_with_left_connectors:
+                candidates.intersection_update(traces_with_right_connectors)
+            else:
+                candidates.difference_update(traces_with_right_connectors)
 
-            if j > 0:
-                neighbor = candidates[i][j - 1]
-                if len(neighbor) == 0:
-                    cell_candidates.difference_update(traces_with_left_connectors)
-                elif neighbor.isdisjoint(traces_with_right_connectors):
-                    cell_candidates.difference_update(traces_with_left_connectors)
-                elif neighbor.issubset(traces_with_right_connectors):
-                    cell_candidates.intersection_update(traces_with_left_connectors)
-
-            if j < matrix.shape[1] - 1:
-                neighbor = candidates[i][j + 1]
-                if len(neighbor) == 0:
-                    cell_candidates.difference_update(traces_with_right_connectors)
-                elif neighbor.isdisjoint(traces_with_left_connectors):
-                    cell_candidates.difference_update(traces_with_right_connectors)
-                elif neighbor.issubset(traces_with_left_connectors):
-                    cell_candidates.intersection_update(traces_with_right_connectors)
-
-            if len(cell_candidates) == 1:
-                matrix[i, j] = list(cell_candidates)[0]
-        stop = previous_candidates == candidates
-    return candidates
+    assert len(candidates) > 0
+    return [(i, j, c, current_step + 1) for c in candidates]
 
 
 def _solve(puzzle_input: np.ndarray[str]) -> int:
     matrix = puzzle_input.copy()
-    matrix = _prefill_in_matrix(matrix)
-    candidates = _retrieve_candidates(matrix)
-    matrix = _craw_fill_matrix(matrix, candidates)
+    matrix = _fill_in_matrix(matrix)
     return _compute_cost(matrix)
-
-
-def _craw_fill_matrix(matrix: np.ndarray[str], candidates: List[List[Set[str]]]) -> np.ndarray[str]:
-    # Crawl
-    visited_nodes = []
-    visited_traces = []
-    next_steps = [
-        Step(start_node=(0, 0), target_node=(1, 0), step_type="F", step=0),
-        Step(start_node=(0, 0), target_node=(0, 1), step_type="F", step=0),
-    ]
-    while True:
-        step = next_steps.pop()
-        current_node = step.start_node
-
-        visited_nodes = visited_nodes[:step.step]
-        visited_nodes.append(current_node)
-
-        visited_traces = visited_traces[:step.step]
-        visited_traces.append(step.step_type)
-
-        target_i, target_j = step.target_node
-        all_candidates = candidates[target_i][target_j]
-        filtered_candidates = all_candidates.intersection(
-            {
-                (-1, 0): {"|", "F", "7"},
-                (1, 0): {"|", "L", "J"},
-                (0, -1): {"-", "F", "L"},
-                (0, 1): {"-", "J", "7"},
-            }[step.translation]
-        )
-
-        if len(visited_nodes) == (np.sum(matrix != '#') - 1):
-            visited_traces.append(list(filtered_candidates)[0])
-            visited_nodes.append((target_i, target_j))
-            break
-
-        for c in filtered_candidates:
-            vectors = {
-                "|": [(-1, 0), (1, 0)],
-                "-": [(0, -1), (0, 1)],
-                "F": [(1, 0), (0, 1)],
-                "7": [(1, 0), (0, -1)],
-                "L": [(-1, 0), (0, 1)],
-                "J": [(-1, 0), (0, -1)]
-            }[c]
-
-            added_step = False
-            for v in vectors:
-                target_target_node = (target_i + v[0], target_j + v[1])
-
-                i_in_grid = 0 <= target_target_node[0] < matrix.shape[0]
-                j_in_grid = 0 <= target_target_node[1] < matrix.shape[1]
-                target_is_in_grid = i_in_grid and j_in_grid
-                if target_target_node not in visited_nodes and target_is_in_grid:
-                    added_step = True
-                    next_steps.append(
-                        Step(
-                            start_node=step.target_node,
-                            target_node=target_target_node,
-                            step_type=c,
-                            step=step.step + 1
-                        )
-                    )
-
-    # Fill out nodes
-    matrix = matrix.copy()
-    for trace, node in zip(visited_traces, visited_nodes):
-        matrix[node[0], node[1]] = trace
-    return matrix
 
 
 def _compute_cost(matrix: np.ndarray[str]) -> int:
@@ -195,15 +92,36 @@ def _compute_cost(matrix: np.ndarray[str]) -> int:
     return cost
 
 
-def _prefill_in_matrix(matrix: np.ndarray) -> np.ndarray:
+def _fill_in_matrix(matrix: np.ndarray) -> np.ndarray:
     matrix = matrix.copy()
-    stop = False
+
+    _update_matrix_inplace(matrix)
+    candidates = _retrieve_candidates(matrix)
+
+    testing_candidates = []
+    while np.any(matrix == '.'):
+        i, j, t, step = candidates.pop()
+
+        matrix[i, j] = t
+        for ir, jr in testing_candidates[step:]:
+            matrix[ir, jr] = '.'
+
+        testing_candidates = testing_candidates[:step]
+        testing_candidates.append((i, j))
+        _update_matrix_inplace(matrix)
+        candidates.extend(_retrieve_candidates(matrix, current_step=step))
+
+    return matrix
+
+
+def _update_matrix_inplace(matrix: np.ndarray[str]):
     connections = [
         Connection(direction="up", vector=(-1, 0), neighbor_traces=["|", "F", "7"]),
         Connection(direction="right", vector=(0, 1), neighbor_traces=["-", "7", "J"]),
         Connection(direction="down", vector=(1, 0), neighbor_traces=["|", "L", "J"]),
         Connection(direction="left", vector=(0, -1), neighbor_traces=["-", "F", "L"]),
     ]
+    stop = False
     while not stop:
         n_damaged_traces = np.sum(matrix == '.')
         for i, j in zip(*np.where(matrix == '.')):
@@ -236,7 +154,6 @@ def _prefill_in_matrix(matrix: np.ndarray) -> np.ndarray:
             matrix[i, j] = trace
 
         stop = n_damaged_traces == np.sum(matrix == '.')
-    return matrix
 
 
 def _main():
