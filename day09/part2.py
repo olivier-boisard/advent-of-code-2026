@@ -106,7 +106,11 @@ def _solve(puzzle_input: np.ndarray[str]) -> int:
     matrix = puzzle_input.copy()
     matrix = _prefill_in_matrix(matrix)
     candidates = _retrieve_candidates(matrix)
+    matrix = _craw_fill_matrix(matrix, candidates)
+    return _compute_cost(matrix)
 
+
+def _craw_fill_matrix(matrix: np.ndarray[str], candidates: List[List[Set[str]]]) -> np.ndarray[str]:
     # Crawl
     visited_nodes = []
     visited_traces = []
@@ -172,8 +176,7 @@ def _solve(puzzle_input: np.ndarray[str]) -> int:
     matrix = matrix.copy()
     for trace, node in zip(visited_traces, visited_nodes):
         matrix[node[0], node[1]] = trace
-
-    return _compute_cost(matrix)
+    return matrix
 
 
 def _compute_cost(matrix: np.ndarray[str]) -> int:
