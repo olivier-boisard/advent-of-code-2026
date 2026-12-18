@@ -19,6 +19,7 @@ class Step:
     start_node: Tuple[int, int]
     target_node: Tuple[int, int]
     step_type: str
+    step: int
 
     @property
     def translation(self) -> Tuple[int, int]:
@@ -107,38 +108,49 @@ def _solve(puzzle_input: np.ndarray[str]) -> int:
     candidates = _retrieve_candidates(matrix)
 
     # Crawl
-    visited_nodes = set()
+    visited_nodes = []
+    visited_traces = []
     next_steps = [
-        Step(start_node=(0, 0), target_node=(1, 0), step_type="F"),
-        Step(start_node=(0, 0), target_node=(0, 1), step_type="F"),
+        Step(start_node=(0, 0), target_node=(1, 0), step_type="F", step=0),
+        Step(start_node=(0, 0), target_node=(0, 1), step_type="F", step=0),
     ]
-    matrix = matrix.copy()
-    while len(next_steps):
+    while True:
         step = next_steps.pop()
         current_node = step.start_node
-        visited_nodes.add(current_node)
-        matrix[current_node[0], current_node[1]] = step.step_type
-        target_i, target_j = step.target_node
 
+        visited_nodes = visited_nodes[:step.step]
+        visited_nodes.append(current_node)
+
+        visited_traces = visited_traces[:step.step]
+        visited_traces.append(step.step_type)
+
+        target_i, target_j = step.target_node
         all_candidates = candidates[target_i][target_j]
-        filter_candidates = all_candidates.intersection(
+        filtered_candidates = all_candidates.intersection(
             {
-                (-1, 0): {},
-                (1, 0): {},
-                (0, -1): {},
-                (0, 1): {},
+                (-1, 0): {"|", "F", "7"},
+                (1, 0): {"|", "L", "J"},
+                (0, -1): {"-", "F", "L"},
+                (0, 1): {"-", "J", "7"},
             }[step.translation]
         )
-        for c in filter_candidates:
+
+        if len(visited_nodes) == (np.sum(matrix != '#') - 1):
+            visited_traces.append(list(filtered_candidates)[0])
+            visited_nodes.append((target_i, target_j))
+            break
+
+        for c in filtered_candidates:
             vectors = {
                 "|": [(-1, 0), (1, 0)],
                 "-": [(0, -1), (0, 1)],
                 "F": [(1, 0), (0, 1)],
-                "7": [(1, 0), (-1, 0)],
+                "7": [(1, 0), (0, -1)],
                 "L": [(-1, 0), (0, 1)],
-                "J": [(-1, 0), (-1, 0)]
+                "J": [(-1, 0), (0, -1)]
             }[c]
 
+            added_step = False
             for v in vectors:
                 target_target_node = (target_i + v[0], target_j + v[1])
 
@@ -146,13 +158,20 @@ def _solve(puzzle_input: np.ndarray[str]) -> int:
                 j_in_grid = 0 <= target_target_node[1] < matrix.shape[1]
                 target_is_in_grid = i_in_grid and j_in_grid
                 if target_target_node not in visited_nodes and target_is_in_grid:
+                    added_step = True
                     next_steps.append(
                         Step(
                             start_node=step.target_node,
                             target_node=target_target_node,
-                            step_type=c
+                            step_type=c,
+                            step=step.step + 1
                         )
                     )
+
+    # Fill out nodes
+    matrix = matrix.copy()
+    for trace, node in zip(visited_traces, visited_nodes):
+        matrix[node[0], node[1]] = trace
 
     return _compute_cost(matrix)
 
